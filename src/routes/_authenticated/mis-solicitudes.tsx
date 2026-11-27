@@ -17,7 +17,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { ClipboardList, Eye, Star, Trash2, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { AlertTriangle, ClipboardList, Eye, Info, Pencil, Star, Trash2, X } from "lucide-react";
+import { solicitudSchema } from "@/lib/solicitud-schema";
 import {
   CALIFICACIONES_EVENT,
   CalificacionDialog,
@@ -43,6 +47,7 @@ type Sol = {
   fecha_finalizacion: string | null;
   motivo_cancelacion: string | null;
   resolucion: string | null;
+  editada_en: string | null;
   responsable?: Person;
   colaborador?: Person;
   calificacion?: Calificacion;
@@ -72,6 +77,52 @@ function MisSolicitudes() {
   const [deleting, setDeleting] = useState(false);
   const porCalificar = useSolicitudesPorCalificar();
   const [calificando, setCalificando] = useState<SolicitudPorCalificar | null>(null);
+  const [editing, setEditing] = useState<Sol | null>(null);
+  const [editForm, setEditForm] = useState<{
+    motivo: string;
+    descripcion: string;
+    urgencia: "urgente" | "normal";
+  }>({ motivo: "", descripcion: "", urgencia: "normal" });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const startEditing = (s: Sol) => {
+    setEditing(s);
+    setEditForm({ motivo: s.motivo, descripcion: s.descripcion, urgencia: s.urgencia });
+  };
+
+  const confirmEdit = async () => {
+    if (!editing) return;
+    const parsed = solicitudSchema.safeParse(editForm);
+    if (!parsed.success) {
+      toast.error(parsed.error.issues[0].message);
+      return;
+    }
+    setSavingEdit(true);
+    const { data, error } = await supabase
+      .from("solicitudes")
+      .update(parsed.data)
+      .eq("id", editing.id)
+      .eq("estado", "en_espera")
+      .select("editada_en");
+    setSavingEdit(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (!data?.length) {
+      toast.error("La solicitud ya fue tomada por Sistemas y no se puede editar.");
+      setEditing(null);
+      return;
+    }
+    const editadaEn = data[0].editada_en;
+    setItems((current) =>
+      current.map((item) =>
+        item.id === editing.id ? { ...item, ...parsed.data, editada_en: editadaEn } : item,
+      ),
+    );
+    toast.success("Solicitud actualizada");
+    setEditing(null);
+  };
 
   const isCreatedToday = (date: string) => {
     const created = new Date(date);
@@ -254,7 +305,7 @@ function MisSolicitudes() {
                 </span>
                 <EstadoBadge value={s.estado} />
               </div>
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
                 {s.calificacion?.puntaje && (
                   <Estrellas puntaje={s.calificacion.puntaje} className="mr-auto self-center" />
                 )}
@@ -267,6 +318,11 @@ function MisSolicitudes() {
                     onClick={() => setCalificando(porCalificar.find((p) => p.id === s.id) ?? null)}
                   >
                     <Star className="mr-2 h-4 w-4" /> Calificar
+                  </Button>
+                )}
+                {s.estado === "en_espera" && (
+                  <Button size="sm" variant="outline" onClick={() => startEditing(s)}>
+                    <Pencil className="mr-2 h-4 w-4" /> Editar
                   </Button>
                 )}
                 {isCreatedToday(s.fecha_creacion) && (s.estado === "en_espera" || s.estado === "en_proceso") && (
@@ -310,9 +366,9 @@ function MisSolicitudes() {
       )}
 
       <Dialog open={!!detail} onOpenChange={(open) => !open && setDetail(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="break-words">{detail?.motivo}</DialogTitle>
+            <DialogTitle className="break-words pr-6 leading-snug">{detail?.motivo}</DialogTitle>
           </DialogHeader>
           {detail && (
             <div className="space-y-4 text-sm">
@@ -329,6 +385,12 @@ function MisSolicitudes() {
                   <div className="text-xs text-muted-foreground">Fecha de finalización</div>
                   <div>{detail.fecha_finalizacion ? new Date(detail.fecha_finalizacion).toLocaleString("es-AR") : "No corresponde"}</div>
                 </div>
+                {detail.editada_en && (
+                  <div>
+                    <div className="text-xs text-muted-foreground">Última edición</div>
+                    <div>{new Date(detail.editada_en).toLocaleString("es-AR")}</div>
+                  </div>
+                )}
                 {detail.estado === "finalizado" && (
                   <>
                     <div>
@@ -371,6 +433,97 @@ function MisSolicitudes() {
               )}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && !savingEdit && setEditing(null)}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Editar solicitud</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void confirmEdit();
+            }}
+          >
+            <p className="text-sm text-muted-foreground">
+              Podés modificar tu pedido mientras siga en espera. Una vez que Sistemas lo tome, solo
+              vas a poder cancelarlo.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-motivo">Motivo del pedido</Label>
+              <Input
+                id="editar-motivo"
+                value={editForm.motivo}
+                maxLength={120}
+                disabled={savingEdit}
+                onChange={(e) => setEditForm((f) => ({ ...f, motivo: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-descripcion">Descripción del problema</Label>
+              <Textarea
+                id="editar-descripcion"
+                rows={6}
+                value={editForm.descripcion}
+                maxLength={1000}
+                disabled={savingEdit}
+                onChange={(e) => setEditForm((f) => ({ ...f, descripcion: e.target.value }))}
+                className="break-words whitespace-pre-wrap"
+                required
+              />
+              <div className="text-right text-xs text-muted-foreground">
+                {editForm.descripcion.length}/1000
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Nivel de urgencia</Label>
+              <RadioGroup
+                value={editForm.urgencia}
+                onValueChange={(v) =>
+                  setEditForm((f) => ({ ...f, urgencia: v as "urgente" | "normal" }))
+                }
+                disabled={savingEdit}
+                className="grid grid-cols-2 gap-3"
+              >
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${editForm.urgencia === "normal" ? "border-primary bg-primary/10" : "border-border"}`}
+                >
+                  <RadioGroupItem value="normal" />
+                  <div className="flex items-center gap-2">
+                    <Info className="h-4 w-4 text-muted-foreground" />
+                    <span className="text-sm font-medium">Normal</span>
+                  </div>
+                </label>
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${editForm.urgencia === "urgente" ? "border-destructive bg-destructive/10" : "border-border"}`}
+                >
+                  <RadioGroupItem value="urgente" />
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-destructive" />
+                    <span className="text-sm font-medium">Urgente</span>
+                  </div>
+                </label>
+              </RadioGroup>
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingEdit}
+                onClick={() => setEditing(null)}
+              >
+                Volver
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit && <Spinner size="sm" />}
+                {savingEdit ? "Guardando…" : "Guardar cambios"}
+              </Button>
+            </div>
+          </form>
         </DialogContent>
       </Dialog>
 

@@ -30,7 +30,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EstadoBadge, UrgenciaBadge } from "@/components/badges";
 import { Estrellas } from "@/components/calificacion";
-import { ClipboardList, Search, CheckCircle2, Download, MoreHorizontal } from "lucide-react";
+import {
+  ClipboardList,
+  Search,
+  CheckCircle2,
+  Download,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -66,6 +74,7 @@ type Row = {
   motivo_pausa_detalle: string | null;
   resolucion: string | null;
   revisada_en: string | null;
+  editada_en: string | null;
   profile?: {
     nombre: string | null;
     apellido: string | null;
@@ -84,6 +93,20 @@ type MotivosPausa = {
 };
 
 type Person = { nombre: string | null; apellido: string | null; email: string | null };
+
+function EditadaChip({ className }: { className?: string }) {
+  return (
+    <span
+      title="El solicitante modificó esta solicitud después de enviarla"
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400",
+        className,
+      )}
+    >
+      <Pencil className="h-3 w-3" /> Editada
+    </span>
+  );
+}
 
 const DESKTOP_PAGE_SIZE = 6;
 const MOBILE_PAGE_SIZE = 3;
@@ -153,6 +176,8 @@ function AdminSolicitudes() {
   } | null>(null);
   const [pendingFinalization, setPendingFinalization] = useState<Row | null>(null);
   const [pendingTicketCancellation, setPendingTicketCancellation] = useState<Row | null>(null);
+  const [pendingDeletion, setPendingDeletion] = useState<Row | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [collaboratorId, setCollaboratorId] = useState("none");
   const [finalizationComment, setFinalizationComment] = useState("");
   const [pendingPause, setPendingPause] = useState<Row | null>(null);
@@ -627,6 +652,39 @@ function AdminSolicitudes() {
     if (updated) setPendingTicketCancellation(null);
   };
 
+  const confirmDeletion = async () => {
+    if (!pendingDeletion) return;
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase
+        .from("solicitudes")
+        .delete()
+        .eq("id", pendingDeletion.id)
+        .select("id");
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      if (!data?.length) {
+        toast.error("No se pudo eliminar la solicitud. Puede que ya haya sido eliminada.");
+        return;
+      }
+      const deletedId = pendingDeletion.id;
+      const removeDeleted = (rows: Row[]) => rows.filter((row) => row.id !== deletedId);
+      setItemsCurrentMonth(removeDeleted);
+      setItemsHistoric(removeDeleted);
+      if (detail?.id === deletedId) setDetail(null);
+      setPendingDeletion(null);
+      toast.success("Solicitud eliminada");
+      setRefreshTrigger((prev) => prev + 1);
+    } catch (error) {
+      console.error("No se pudo eliminar la solicitud.", error);
+      toast.error("No se pudo eliminar la solicitud. Intentá nuevamente.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const exportToCSV = async () => {
     try {
       setExporting(true);
@@ -908,7 +966,20 @@ function AdminSolicitudes() {
                       onClick={() => setDetail(r)}
                     >
                       <td className="px-3 py-3 text-xs text-muted-foreground">
-                        {formatDate(r.fecha_creacion)}
+                        <div className="whitespace-nowrap">
+                          {new Date(r.fecha_creacion).toLocaleDateString("es-AR", {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "2-digit",
+                          })}
+                        </div>
+                        <div className="whitespace-nowrap">
+                          {new Date(r.fecha_creacion).toLocaleTimeString("es-AR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                        </div>
                       </td>
                       <td className="px-3 py-3 font-medium">
                         {fullName(r.profile, r.solicitante_nombre)}
@@ -916,7 +987,12 @@ function AdminSolicitudes() {
                       <td className="px-3 py-3 text-sm text-muted-foreground">
                         {r.profile?.unidad ?? r.unidad_nombre_snapshot ?? "Sin unidad"}
                       </td>
-                      <td className="max-w-xs truncate px-3 py-3 text-sm">{r.motivo}</td>
+                      <td className="max-w-xs px-3 py-3 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate">{r.motivo}</span>
+                          {r.editada_en && <EditadaChip />}
+                        </div>
+                      </td>
                       <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                         <Select
                           value={r.estado}
@@ -1010,6 +1086,7 @@ function AdminSolicitudes() {
                     <div>
                       <span className="text-xs text-muted-foreground">Motivo: </span>
                       {r.motivo}
+                      {r.editada_en && <EditadaChip className="ml-2 align-middle" />}
                     </div>
                   </div>
                   <div className="mb-3 flex gap-2">
@@ -1109,17 +1186,18 @@ function AdminSolicitudes() {
 
       {/* DETAIL DIALOG */}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="break-words">{detail?.motivo}</DialogTitle>
+            <DialogTitle className="break-words pr-6 leading-snug">{detail?.motivo}</DialogTitle>
           </DialogHeader>
           {detail && (
             <div className="space-y-4 text-sm">
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <UrgenciaBadge value={detail.urgencia} />
                 <EstadoBadge value={detail.estado} />
+                {detail.editada_en && <EditadaChip />}
               </div>
-              <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+              <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <div className="text-xs text-muted-foreground">Empleado</div>
                   <div className="break-words font-medium">
@@ -1150,6 +1228,12 @@ function AdminSolicitudes() {
                       : "No corresponde"}
                   </div>
                 </div>
+                {detail.editada_en && (
+                  <div>
+                    <div className="text-xs text-muted-foreground">Editada por el solicitante</div>
+                    <div>{new Date(detail.editada_en).toLocaleString("es-AR")}</div>
+                  </div>
+                )}
                 <div>
                   <div className="text-xs text-muted-foreground">Responsable asignado</div>
                   <div className="break-words font-medium">
@@ -1226,10 +1310,59 @@ function AdminSolicitudes() {
                   </div>
                 </div>
               )}
+              <div className="flex justify-end border-t border-border pt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setPendingDeletion(detail)}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" /> Eliminar solicitud
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={!!pendingDeletion}
+        onOpenChange={(open) => !open && !deleting && setPendingDeletion(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar solicitud</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>
+                  ¿Eliminar definitivamente “{pendingDeletion?.motivo}”? Esta acción no se puede
+                  deshacer.
+                </p>
+                <p>
+                  La solicitud desaparece del panel, de las estadísticas y de <em>Mis solicitudes</em>{" "}
+                  del empleado
+                  {pendingDeletion?.estado === "finalizado" ? ", junto con su calificación" : ""}.
+                  Usalo para pruebas o pedidos cargados por error.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Volver</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDeletion();
+              }}
+            >
+              {deleting && <Spinner size="sm" />}
+              {deleting ? "Eliminando…" : "Eliminar solicitud"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* FINALIZATION DIALOG */}
       <Dialog

@@ -131,6 +131,7 @@ export type Database = {
           asignado_a: string | null;
           colaborador_id: string | null;
           descripcion: string;
+          editada_en: string | null;
           estado: Database["public"]["Enums"]["estado_solicitud"];
           fecha_creacion: string;
           fecha_finalizacion: string | null;
@@ -153,6 +154,7 @@ export type Database = {
           asignado_a?: string | null;
           colaborador_id?: string | null;
           descripcion: string;
+          editada_en?: string | null;
           estado?: Database["public"]["Enums"]["estado_solicitud"];
           fecha_creacion?: string;
           fecha_finalizacion?: string | null;
@@ -175,6 +177,7 @@ export type Database = {
           asignado_a?: string | null;
           colaborador_id?: string | null;
           descripcion?: string;
+          editada_en?: string | null;
           estado?: Database["public"]["Enums"]["estado_solicitud"];
           fecha_creacion?: string;
           fecha_finalizacion?: string | null;

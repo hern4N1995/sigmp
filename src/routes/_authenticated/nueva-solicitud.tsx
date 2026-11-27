@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { z } from "zod";
+import { solicitudSchema } from "@/lib/solicitud-schema";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/page-header";
@@ -24,19 +24,7 @@ export const Route = createFileRoute("/_authenticated/nueva-solicitud")({
   component: NuevaSolicitud,
 });
 
-const schema = z.object({
-  motivo: z
-    .string()
-    .trim()
-    .min(3, "El motivo debe tener al menos 3 caracteres.")
-    .max(120, "El motivo no puede superar los 120 caracteres."),
-  descripcion: z
-    .string()
-    .trim()
-    .min(5, "La descripción debe tener al menos 5 caracteres.")
-    .max(1000, "La descripción no puede superar los 1000 caracteres."),
-  urgencia: z.enum(["urgente", "normal"], { message: "Seleccioná el nivel de urgencia." }),
-});
+const schema = solicitudSchema;
 
 function NuevaSolicitud() {
   const navigate = useNavigate();

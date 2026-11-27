@@ -214,11 +214,15 @@ function RootComponent() {
       }, remaining);
     };
 
-    const startSession = (userId: string) => {
+    // freshLogin: el usuario acaba de ingresar con sus datos. En ese caso la
+    // última actividad guardada pertenece a una sesión anterior (por ejemplo, una
+    // que venció con la pestaña cerrada) y no debe contarse: si se usara, el
+    // ingreso se cerraría al instante o a los pocos minutos.
+    const startSession = (userId: string, freshLogin: boolean) => {
       if (activeUserId === userId) return;
       clearTimer();
       activeUserId = userId;
-      const storedActivity = Number(localStorage.getItem(activityKey(userId)));
+      const storedActivity = freshLogin ? NaN : Number(localStorage.getItem(activityKey(userId)));
       lastActivity =
         Number.isFinite(storedActivity) && storedActivity > 0 ? storedActivity : Date.now();
       lastPersistedActivity = lastActivity;
@@ -267,7 +271,7 @@ function RootComponent() {
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const userId = session?.user.id;
       if (userId) {
-        startSession(userId);
+        startSession(userId, event === "SIGNED_IN");
       } else if (event === "SIGNED_OUT" && activeUserId) {
         const previousUserId = activeUserId;
         activeUserId = null;
