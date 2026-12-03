@@ -28,6 +28,8 @@ import { Route as AuthenticatedAdminEstadisticasRouteImport } from './routes/_au
 import { Route as AuthenticatedAdminOrganigramaRouteImport } from './routes/_authenticated/admin/organigrama'
 import { Route as AuthenticatedAdminSolicitudesRouteImport } from './routes/_authenticated/admin/solicitudes'
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin/usuarios'
+import { Route as AuthenticatedAdminInventarioIndexRouteImport } from './routes/_authenticated/admin/inventario/index'
+import { Route as AuthenticatedAdminInventarioImportarRouteImport } from './routes/_authenticated/admin/inventario/importar'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -130,6 +132,18 @@ const AuthenticatedAdminUsuariosRoute =
     path: '/usuarios',
     getParentRoute: () => AuthenticatedAdminRouteRoute,
   } as any)
+const AuthenticatedAdminInventarioIndexRoute =
+  AuthenticatedAdminInventarioIndexRouteImport.update({
+    id: '/inventario/',
+    path: '/inventario/',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
+const AuthenticatedAdminInventarioImportarRoute =
+  AuthenticatedAdminInventarioImportarRouteImport.update({
+    id: '/inventario/importar',
+    path: '/inventario/importar',
+    getParentRoute: () => AuthenticatedAdminRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -150,6 +164,8 @@ export interface FileRoutesByFullPath {
   '/admin/solicitudes': typeof AuthenticatedAdminSolicitudesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
+  '/admin/inventario/importar': typeof AuthenticatedAdminInventarioImportarRoute
+  '/admin/inventario/': typeof AuthenticatedAdminInventarioIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -169,6 +185,8 @@ export interface FileRoutesByTo {
   '/admin/solicitudes': typeof AuthenticatedAdminSolicitudesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
+  '/admin/inventario/importar': typeof AuthenticatedAdminInventarioImportarRoute
+  '/admin/inventario': typeof AuthenticatedAdminInventarioIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -191,6 +209,8 @@ export interface FileRoutesById {
   '/_authenticated/admin/solicitudes': typeof AuthenticatedAdminSolicitudesRoute
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
+  '/_authenticated/admin/inventario/importar': typeof AuthenticatedAdminInventarioImportarRoute
+  '/_authenticated/admin/inventario/': typeof AuthenticatedAdminInventarioIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -213,6 +233,8 @@ export interface FileRouteTypes {
     | '/admin/solicitudes'
     | '/admin/usuarios'
     | '/admin/'
+    | '/admin/inventario/importar'
+    | '/admin/inventario/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -232,6 +254,8 @@ export interface FileRouteTypes {
     | '/admin/solicitudes'
     | '/admin/usuarios'
     | '/admin'
+    | '/admin/inventario/importar'
+    | '/admin/inventario'
   id:
     | '__root__'
     | '/'
@@ -253,6 +277,8 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/solicitudes'
     | '/_authenticated/admin/usuarios'
     | '/_authenticated/admin/'
+    | '/_authenticated/admin/inventario/importar'
+    | '/_authenticated/admin/inventario/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -402,6 +428,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminUsuariosRouteImport
       parentRoute: typeof AuthenticatedAdminRouteRoute
     }
+    '/_authenticated/admin/inventario/': {
+      id: '/_authenticated/admin/inventario/'
+      path: '/inventario'
+      fullPath: '/admin/inventario/'
+      preLoaderRoute: typeof AuthenticatedAdminInventarioIndexRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
+    '/_authenticated/admin/inventario/importar': {
+      id: '/_authenticated/admin/inventario/importar'
+      path: '/inventario/importar'
+      fullPath: '/admin/inventario/importar'
+      preLoaderRoute: typeof AuthenticatedAdminInventarioImportarRouteImport
+      parentRoute: typeof AuthenticatedAdminRouteRoute
+    }
   }
 }
 
@@ -411,6 +451,8 @@ interface AuthenticatedAdminRouteRouteChildren {
   AuthenticatedAdminSolicitudesRoute: typeof AuthenticatedAdminSolicitudesRoute
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
   AuthenticatedAdminIndexRoute: typeof AuthenticatedAdminIndexRoute
+  AuthenticatedAdminInventarioImportarRoute: typeof AuthenticatedAdminInventarioImportarRoute
+  AuthenticatedAdminInventarioIndexRoute: typeof AuthenticatedAdminInventarioIndexRoute
 }
 
 const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren =
@@ -420,6 +462,10 @@ const AuthenticatedAdminRouteRouteChildren: AuthenticatedAdminRouteRouteChildren
     AuthenticatedAdminSolicitudesRoute: AuthenticatedAdminSolicitudesRoute,
     AuthenticatedAdminUsuariosRoute: AuthenticatedAdminUsuariosRoute,
     AuthenticatedAdminIndexRoute: AuthenticatedAdminIndexRoute,
+    AuthenticatedAdminInventarioImportarRoute:
+      AuthenticatedAdminInventarioImportarRoute,
+    AuthenticatedAdminInventarioIndexRoute:
+      AuthenticatedAdminInventarioIndexRoute,
   }
 
 const AuthenticatedAdminRouteRouteWithChildren =

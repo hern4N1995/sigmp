@@ -28,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { EstadoBadge, UrgenciaBadge } from "@/components/badges";
+import { ESTADO_COLOR, EstadoBadge, UrgenciaBadge } from "@/components/badges";
 import { Estrellas } from "@/components/calificacion";
 import {
   ClipboardList,
@@ -132,32 +132,50 @@ function isOutOfRangeError(error: unknown) {
   );
 }
 
-const getMonthRange = () => {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), 1);
-  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+// Las solicitudes sin finalizar se muestran siempre, sin importar su fecha; el
+// período solo limita las finalizadas y canceladas.
+const ESTADOS_ABIERTOS: EstadoSolicitud[] = ["en_espera", "visto", "en_proceso", "pausado"];
 
-  return {
-    startISO: start.toISOString(),
-    endISO: end.toISOString(),
-  };
-};
+type Periodo = "30d" | "90d" | "anio" | "todo";
+const PERIODOS: Array<{ value: Periodo; label: string }> = [
+  { value: "30d", label: "Últimos 30 días" },
+  { value: "90d", label: "Últimos 90 días" },
+  { value: "anio", label: "Este año" },
+  { value: "todo", label: "Todo el historial" },
+];
+
+function inicioPeriodo(periodo: Periodo): string | null {
+  const now = new Date();
+  if (periodo === "todo") return null;
+  if (periodo === "anio") return new Date(now.getFullYear(), 0, 1).toISOString();
+  const dias = periodo === "30d" ? 30 : 90;
+  const inicio = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dias);
+  return inicio.toISOString();
+}
+
+// Orden de la lista: primero las que nadie atendió (la más vieja arriba),
+// después las que están en curso (también la más vieja arriba) y al final las
+// cerradas, de la más reciente a la más antigua.
+type Segmento = { estados: EstadoSolicitud[]; ascendente: boolean; usaPeriodo: boolean };
+const SEGMENTOS: Segmento[] = [
+  { estados: ["en_espera"], ascendente: true, usaPeriodo: false },
+  { estados: ["visto", "en_proceso", "pausado"], ascendente: true, usaPeriodo: false },
+  { estados: ["finalizado", "cancelado"], ascendente: false, usaPeriodo: true },
+];
 
 function AdminSolicitudes() {
   const { user } = useAuth();
   const isMobile = useIsMobile();
   const pageSize = isMobile ? MOBILE_PAGE_SIZE : DESKTOP_PAGE_SIZE;
-  const [viewMode, setViewMode] = useState<"current" | "historic">("current");
+  const [periodo, setPeriodo] = useState<Periodo>("30d");
   const [currentPage, setCurrentPage] = useState(1);
   const [q, setQ] = useState("");
   const [filterEstado, setFilterEstado] = useState<EstadoSolicitud | "all">("all");
   // "all" o el id del administrador responsable (asignado_a).
   const [filterResponsable, setFilterResponsable] = useState("all");
 
-  const [itemsCurrentMonth, setItemsCurrentMonth] = useState<Row[]>([]);
-  const [itemsHistoric, setItemsHistoric] = useState<Row[]>([]);
-  const [totalCurrentMonth, setTotalCurrentMonth] = useState(0);
-  const [totalHistoric, setTotalHistoric] = useState(0);
+  const [items, setItems] = useState<Row[]>([]);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingPage, setLoadingPage] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -208,8 +226,7 @@ function AdminSolicitudes() {
     const revisadaEn = new Date().toISOString();
     const markReviewed = (rows: Row[]) =>
       rows.map((row) => (row.id === detail.id ? { ...row, revisada_en: revisadaEn } : row));
-    setItemsCurrentMonth(markReviewed);
-    setItemsHistoric(markReviewed);
+    setItems(markReviewed);
     supabase.rpc("marcar_solicitud_revisada", { _solicitud_id: detail.id }).then(({ error }) => {
       if (error) console.error("No se pudo marcar la solicitud como revisada.", error);
     });
@@ -255,73 +272,69 @@ function AdminSolicitudes() {
         ? "solicitud-nueva solicitud-nueva-urgente"
         : "solicitud-nueva";
 
-  const loadCurrentMonth = async (page: number, pageSize: number) => {
+  // Segmentos que aplican con el filtro de estado elegido.
+  const segmentosActivos = () =>
+    SEGMENTOS.map((segmento) => ({
+      ...segmento,
+      estados:
+        filterEstado === "all"
+          ? segmento.estados
+          : segmento.estados.filter((estado) => estado === filterEstado),
+    })).filter((segmento) => segmento.estados.length > 0);
+
+  // Carga una página respetando el orden de SEGMENTOS: primero cuenta cuántas
+  // solicitudes hay en cada grupo y después trae solo el tramo que cae en la página.
+  const loadSolicitudes = async (page: number, pageSize: number) => {
     try {
-      const { startISO, endISO } = getMonthRange();
+      const desde = inicioPeriodo(periodo);
+      const segmentos = segmentosActivos();
+
+      const conteos = await Promise.all(
+        segmentos.map(async (segmento) => {
+          let query = supabase
+            .from("solicitudes")
+            .select("id", { count: "exact", head: true })
+            .in("estado", segmento.estados);
+          if (filterResponsable !== "all") query = query.eq("asignado_a", filterResponsable);
+          if (segmento.usaPeriodo && desde) query = query.gte("fecha_creacion", desde);
+          const { count, error } = await query;
+          if (error) throw error;
+          return count ?? 0;
+        }),
+      );
+      const total = conteos.reduce((suma, n) => suma + n, 0);
+
       const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
+      if (page > 1 && from >= total) return null;
 
-      let query = supabase
-        .from("solicitudes")
-        .select("*", { count: "exact" })
-        .gte("fecha_creacion", startISO)
-        .lte("fecha_creacion", endISO)
-        .order("fecha_creacion", { ascending: false });
+      let inicioSegmento = 0;
+      const tramos = await Promise.all(
+        segmentos.map(async (segmento, index) => {
+          const cantidad = conteos[index];
+          const desdeFila = Math.max(from - inicioSegmento, 0);
+          const hastaFila = Math.min(from + pageSize - inicioSegmento, cantidad) - 1;
+          inicioSegmento += cantidad;
+          if (hastaFila < desdeFila) return [] as Row[];
 
-      if (filterEstado !== "all") {
-        query = query.eq("estado", filterEstado);
-      }
+          let query = supabase
+            .from("solicitudes")
+            .select("*")
+            .in("estado", segmento.estados);
+          if (filterResponsable !== "all") query = query.eq("asignado_a", filterResponsable);
+          if (segmento.usaPeriodo && desde) query = query.gte("fecha_creacion", desde);
+          const { data, error } = await query
+            .order("fecha_creacion", { ascending: segmento.ascendente })
+            .order("id")
+            .range(desdeFila, hastaFila);
+          if (error) throw error;
+          return (data as Row[]) ?? [];
+        }),
+      );
 
-      if (filterResponsable !== "all") {
-        query = query.eq("asignado_a", filterResponsable);
-      }
-
-      query = query.range(from, to);
-
-      const { data, count, error } = await query;
-      if (error) throw error;
-
-      return {
-        data: (data as Row[]) ?? [],
-        totalRecords: count ?? 0,
-      };
+      return { data: tramos.flat(), totalRecords: total };
     } catch (error) {
       if (isOutOfRangeError(error)) return null;
       toast.error("Error al cargar solicitudes");
-      return { data: [], totalRecords: 0 };
-    }
-  };
-
-  const loadHistoric = async (page: number, pageSize: number) => {
-    try {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      let query = supabase
-        .from("solicitudes")
-        .select("*", { count: "exact" })
-        .order("fecha_creacion", { ascending: false });
-
-      if (filterEstado !== "all") {
-        query = query.eq("estado", filterEstado);
-      }
-
-      if (filterResponsable !== "all") {
-        query = query.eq("asignado_a", filterResponsable);
-      }
-
-      query = query.range(from, to);
-
-      const { data, count, error } = await query;
-      if (error) throw error;
-
-      return {
-        data: (data as Row[]) ?? [],
-        totalRecords: count ?? 0,
-      };
-    } catch (error) {
-      if (isOutOfRangeError(error)) return null;
-      toast.error("Error al cargar histórico");
       return { data: [], totalRecords: 0 };
     }
   };
@@ -471,27 +484,15 @@ function AdminSolicitudes() {
       silentRefresh.current = false;
       if (!silent) setLoadingPage(true);
       try {
-        if (viewMode === "current") {
-          const result = await loadCurrentMonth(currentPage, pageSize);
-          if (!result) {
-            if (!cancelled) setCurrentPage(1);
-            return;
-          }
-          const enriched = await enrichRows(result.data);
-          if (cancelled) return;
-          setItemsCurrentMonth(enriched);
-          setTotalCurrentMonth(result.totalRecords);
-        } else {
-          const result = await loadHistoric(currentPage, pageSize);
-          if (!result) {
-            if (!cancelled) setCurrentPage(1);
-            return;
-          }
-          const enriched = await enrichRows(result.data);
-          if (cancelled) return;
-          setItemsHistoric(enriched);
-          setTotalHistoric(result.totalRecords);
+        const result = await loadSolicitudes(currentPage, pageSize);
+        if (!result) {
+          if (!cancelled) setCurrentPage(1);
+          return;
         }
+        const enriched = await enrichRows(result.data);
+        if (cancelled) return;
+        setItems(enriched);
+        setTotalRecords(result.totalRecords);
       } finally {
         if (!cancelled) setLoadingPage(false);
       }
@@ -501,10 +502,10 @@ function AdminSolicitudes() {
     return () => {
       cancelled = true;
     };
-  }, [viewMode, currentPage, filterEstado, filterResponsable, refreshTrigger, pageSize]);
+  }, [periodo, currentPage, filterEstado, filterResponsable, refreshTrigger, pageSize]);
 
   const displayData = useMemo(() => {
-    const source = viewMode === "current" ? itemsCurrentMonth : itemsHistoric;
+    const source = items;
     if (!q) return source;
 
     const s = q.toLowerCase();
@@ -517,9 +518,8 @@ function AdminSolicitudes() {
         (r.solicitante_email ?? "").toLowerCase().includes(s) ||
         (r.profile?.unidad ?? "").toLowerCase().includes(s),
     );
-  }, [itemsCurrentMonth, itemsHistoric, q, viewMode]);
+  }, [items, q]);
 
-  const totalRecords = viewMode === "current" ? totalCurrentMonth : totalHistoric;
   const totalPages = Math.ceil(totalRecords / pageSize);
   const paginationItems: Array<number | "start-ellipsis" | "end-ellipsis"> =
     totalPages <= 7
@@ -671,8 +671,7 @@ function AdminSolicitudes() {
       }
       const deletedId = pendingDeletion.id;
       const removeDeleted = (rows: Row[]) => rows.filter((row) => row.id !== deletedId);
-      setItemsCurrentMonth(removeDeleted);
-      setItemsHistoric(removeDeleted);
+      setItems(removeDeleted);
       if (detail?.id === deletedId) setDetail(null);
       setPendingDeletion(null);
       toast.success("Solicitud eliminada");
@@ -693,9 +692,10 @@ function AdminSolicitudes() {
         .select("*")
         .order("fecha_creacion", { ascending: false });
 
-      if (viewMode === "current") {
-        const { startISO, endISO } = getMonthRange();
-        query = query.gte("fecha_creacion", startISO).lte("fecha_creacion", endISO);
+      // Igual que la lista: las abiertas siempre, las cerradas dentro del período.
+      const desde = inicioPeriodo(periodo);
+      if (desde) {
+        query = query.or(`estado.in.(${ESTADOS_ABIERTOS.join(",")}),fecha_creacion.gte.${desde}`);
       }
 
       if (filterEstado !== "all") {
@@ -809,41 +809,40 @@ function AdminSolicitudes() {
       />
 
       <Card className="p-4">
-        {/* View Mode Toggle */}
-        <div className="mb-4 flex gap-2 border-b border-border pb-4">
+        {/* Período */}
+        <div className="mb-4 flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Período">
+            {PERIODOS.map((p) => (
+              <Button
+                key={p.value}
+                variant={periodo === p.value ? "default" : "outline"}
+                onClick={() => {
+                  setPeriodo(p.value);
+                  setCurrentPage(1);
+                }}
+                size="sm"
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
           <Button
-            variant={viewMode === "current" ? "default" : "outline"}
-            onClick={() => {
-              setViewMode("current");
-              setCurrentPage(1);
-            }}
+            variant="outline"
             size="sm"
+            onClick={exportToCSV}
+            className="gap-2 sm:ml-auto"
+            disabled={exporting}
           >
-            Mes actual
+            {exporting ? <Spinner size="sm" /> : <Download className="h-4 w-4" />}
+            {exporting ? "Exportando…" : "Exportar CSV"}
           </Button>
-          <Button
-            variant={viewMode === "historic" ? "default" : "outline"}
-            onClick={() => {
-              setViewMode("historic");
-              setCurrentPage(1);
-            }}
-            size="sm"
-          >
-            Histórico
-          </Button>
-          {viewMode === "historic" && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={exportToCSV}
-              className="ml-auto gap-2"
-              disabled={exporting}
-            >
-              {exporting ? <Spinner size="sm" /> : <Download className="h-4 w-4" />}
-              {exporting ? "Exportando…" : "Exportar CSV"}
-            </Button>
-          )}
         </div>
+        {periodo !== "todo" && (
+          <p className="-mt-2 mb-4 text-xs text-muted-foreground">
+            Las solicitudes sin finalizar se muestran siempre, sin importar su fecha. El período
+            solo limita las finalizadas y canceladas.
+          </p>
+        )}
 
         {/* Filters */}
         <div className="mb-4 flex flex-col gap-3 sm:flex-row">
@@ -999,7 +998,12 @@ function AdminSolicitudes() {
                           onValueChange={(v) => requestEstadoChange(r, v as Row["estado"])}
                           disabled={processingTicketId === r.id}
                         >
-                          <SelectTrigger className="h-8 w-32 text-xs">
+                          <SelectTrigger
+                            className={cn(
+                              "h-8 w-32 rounded-full text-xs font-medium",
+                              ESTADO_COLOR[r.estado],
+                            )}
+                          >
                             {processingTicketId === r.id && <Spinner size="sm" />}
                             <SelectValue />
                           </SelectTrigger>
@@ -1123,18 +1127,18 @@ function AdminSolicitudes() {
                 <div className="text-sm text-muted-foreground">
                   Página {currentPage} de {totalPages} ({totalRecords} registros; {pageSize} por
                   página)
-                  {viewMode === "current" && (
+                  {periodo !== "todo" && (
                     <>
                       {" · "}
                       <button
                         type="button"
                         className="font-medium text-primary underline-offset-4 hover:underline"
                         onClick={() => {
-                          setViewMode("historic");
+                          setPeriodo("todo");
                           setCurrentPage(1);
                         }}
                       >
-                        Ver meses anteriores
+                        Ver todo el historial
                       </button>
                     </>
                   )}

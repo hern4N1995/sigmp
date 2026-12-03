@@ -10,13 +10,20 @@ export type PendingSolicitud = {
   id: string;
   motivo: string;
   urgencia: "urgente" | "normal";
+  estado: string;
   fecha_creacion: string;
   solicitante_nombre: string | null;
   unidad_nombre_snapshot: string | null;
   revisada_en: string | null;
 };
 
-const relativeTime = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
+const ESTADO_LABEL: Record<string, string> = {
+  visto: "Visto",
+  en_proceso: "En proceso",
+  pausado: "Pausado",
+};
+
+const relativeTime =new Intl.RelativeTimeFormat("es", { numeric: "auto" });
 
 function timeAgo(date: string) {
   const minutes = Math.round((new Date(date).getTime() - Date.now()) / 60000);
@@ -48,6 +55,8 @@ export function NotificationsBell({
   const [open, setOpen] = useState(false);
   const urgentes = items.filter((item) => item.urgencia === "urgente").length;
   const sinRevisar = items.filter((item) => !item.revisada_en).length;
+  const enEspera = items.filter((item) => item.estado === "en_espera").length;
+  const enCurso = items.length - enEspera;
   const total = (isAdmin ? pending : 0) + porCalificar.length;
 
   const goToSolicitudes = () => {
@@ -125,12 +134,13 @@ export function NotificationsBell({
           {isAdmin && (
             <>
               <div className="border-b border-border px-4 py-3">
-                <div className="text-sm font-semibold">Solicitudes en espera</div>
+                <div className="text-sm font-semibold">Solicitudes sin finalizar</div>
                 <div className="text-xs text-muted-foreground">
                   {pending === 0
                     ? "No hay solicitudes pendientes."
                     : [
-                        `${pending} en espera`,
+                        enEspera > 0 && `${enEspera} en espera`,
+                        enCurso > 0 && `${enCurso} en curso`,
                         urgentes > 0 && `${urgentes} urgente${urgentes === 1 ? "" : "s"}`,
                         sinRevisar > 0 && `${sinRevisar} sin revisar`,
                       ]
@@ -171,6 +181,12 @@ export function NotificationsBell({
                             <span className="truncate text-sm font-medium">{item.motivo}</span>
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">
+                            {item.estado !== "en_espera" && (
+                              <span className="font-medium text-primary">
+                                {ESTADO_LABEL[item.estado] ?? item.estado}
+                                {" · "}
+                              </span>
+                            )}
                             {item.solicitante_nombre ?? "Sin nombre"}
                             {item.unidad_nombre_snapshot ? ` · ${item.unidad_nombre_snapshot}` : ""}
                           </span>

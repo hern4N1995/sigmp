@@ -13,6 +13,7 @@ import {
   Users,
   UserCircle,
   Network,
+  Monitor,
   BellRing,
   BellOff,
 } from "lucide-react";
@@ -152,11 +153,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       const { data, count } = await supabase
         .from("solicitudes")
         .select(
-          "id, motivo, urgencia, fecha_creacion, solicitante_nombre, unidad_nombre_snapshot, revisada_en",
+          "id, motivo, urgencia, estado, fecha_creacion, solicitante_nombre, unidad_nombre_snapshot, revisada_en",
           { count: "exact" },
         )
-        .eq("estado", "en_espera")
-        .order("fecha_creacion", { ascending: false })
+        // Siguen contando hasta que se finalizan (o se cancelan).
+        .in("estado", ["en_espera", "visto", "en_proceso", "pausado"])
+        .order("fecha_creacion", { ascending: true })
         .limit(50);
       const nextPending = count ?? 0;
       setPendingItems(data ?? []);
@@ -214,6 +216,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     links: [
       { to: "/admin", label: "Dashboard", icon: LayoutDashboard },
       { to: "/admin/solicitudes", label: "Solicitudes", icon: ClipboardList },
+      { to: "/admin/inventario", label: "Inventario", icon: Monitor },
       { to: "/admin/estadisticas", label: "Estadísticas", icon: BarChart3 },
       { to: "/admin/usuarios", label: "Usuarios", icon: Users },
       { to: "/admin/organigrama", label: "Organigrama", icon: Network },

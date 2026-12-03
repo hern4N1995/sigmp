@@ -32,6 +32,131 @@ export type Database = {
         };
         Relationships: [];
       };
+      equipo_movimientos: {
+        Row: {
+          cambios: Json;
+          created_at: string;
+          detalle: string | null;
+          equipo_id: string;
+          id: string;
+          realizado_por: string | null;
+          solicitud_id: string | null;
+          tipo: string;
+        };
+        Insert: {
+          cambios?: Json;
+          created_at?: string;
+          detalle?: string | null;
+          equipo_id: string;
+          id?: string;
+          realizado_por?: string | null;
+          solicitud_id?: string | null;
+          tipo: string;
+        };
+        Update: {
+          cambios?: Json;
+          created_at?: string;
+          detalle?: string | null;
+          equipo_id?: string;
+          id?: string;
+          realizado_por?: string | null;
+          solicitud_id?: string | null;
+          tipo?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "equipo_movimientos_equipo_id_fkey";
+            columns: ["equipo_id"];
+            isOneToOne: false;
+            referencedRelation: "equipos";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      equipos: {
+        Row: {
+          activo: boolean;
+          alquilado: boolean;
+          almacenamiento: string | null;
+          cambio_solicitud_id: string | null;
+          codigo: string | null;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          ip: string | null;
+          modelo: string | null;
+          nota_cambio: string | null;
+          numero: number;
+          observaciones: string | null;
+          origen: string;
+          otros_componentes: string | null;
+          procesador: string | null;
+          ram: string | null;
+          sector_original: string | null;
+          sistema_operativo: string | null;
+          tipo: string;
+          unidad_id: string | null;
+          updated_at: string;
+          usuario_asignado: string | null;
+        };
+        Insert: {
+          activo?: boolean;
+          alquilado?: boolean;
+          almacenamiento?: string | null;
+          cambio_solicitud_id?: string | null;
+          codigo?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          ip?: string | null;
+          modelo?: string | null;
+          nota_cambio?: string | null;
+          observaciones?: string | null;
+          origen?: string;
+          otros_componentes?: string | null;
+          procesador?: string | null;
+          ram?: string | null;
+          sector_original?: string | null;
+          sistema_operativo?: string | null;
+          tipo: string;
+          unidad_id?: string | null;
+          updated_at?: string;
+          usuario_asignado?: string | null;
+        };
+        Update: {
+          activo?: boolean;
+          alquilado?: boolean;
+          almacenamiento?: string | null;
+          cambio_solicitud_id?: string | null;
+          codigo?: string | null;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          ip?: string | null;
+          modelo?: string | null;
+          nota_cambio?: string | null;
+          observaciones?: string | null;
+          origen?: string;
+          otros_componentes?: string | null;
+          procesador?: string | null;
+          ram?: string | null;
+          sector_original?: string | null;
+          sistema_operativo?: string | null;
+          tipo?: string;
+          unidad_id?: string | null;
+          updated_at?: string;
+          usuario_asignado?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "equipos_unidad_id_fkey";
+            columns: ["unidad_id"];
+            isOneToOne: false;
+            referencedRelation: "unidades";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           apellido: string | null;
